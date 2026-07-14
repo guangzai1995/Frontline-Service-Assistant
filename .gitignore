@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments and local configuration
+.venv/
+venv/
+env/
+.env
+.env.*
+**/.env
+**/.env.*
+!env.example
+
+# IDE and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Private source data and generated datasets
+/data/
+*.xlsx
+*.xls
+*.csv
+*.zip
+
+# Generated prompts and local prompt backups
+generated_prompt.txt
+**/generated_prompt.txt
+/prompt/bak/
+/prompt/bak-*/
+/prompt/工单列表*/
+
+# Evaluation and runtime outputs
+evaluation_results_*.json
+*.log
