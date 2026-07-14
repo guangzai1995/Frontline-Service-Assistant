@@ -16,6 +16,9 @@ from tqdm import tqdm
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env")
 
+DEFAULT_TEST_FILE = PROJECT_ROOT / "data/Chongqin-Work-Order/test.json"
+DEFAULT_PROMPT_DIR = PROJECT_ROOT / "prompt/Chongqin-Work-Order"
+
 API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
 BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
 MODEL_NAME = os.environ.get("DEEPSEEK_MODEL_NAME", "deepseek-chat")
@@ -294,7 +297,47 @@ def evaluate_hierarchical(test_file_path: str, prompt_dir: str):
     print(f"  - 准确率: {end_to_end_accuracy:.2f}% ({end_to_end_correct_count}/{total_samples})")
     print("\n--- 评估完成 ---")
 
-if __name__ == '__main__':
-    test_file = 'data/Chongqin-Work-Order/test.json'
-    prompt_folder = 'prompt/Chongqin-Work-Order'
-    evaluate_hierarchical(test_file, prompt_folder)
+def default_output_file() -> Path:
+    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    return PROJECT_ROOT / f"evaluation_results_{timestamp}.json"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="评估重庆工单三级分类准确率。")
+    parser.add_argument("--test-file", type=Path, default=DEFAULT_TEST_FILE, help="测试集 JSON 或 XLSX")
+    parser.add_argument("--prompt-dir", type=Path, default=DEFAULT_PROMPT_DIR, help="提示词目录")
+    parser.add_argument("--output", type=Path, default=None, help="评估明细 JSON 输出路径")
+    parser.add_argument(
+        "--max-workers",
+        type=int,
+        default=int(os.environ.get("EVAL_MAX_WORKERS", "32")),
+        help="并发线程数",
+    )
+    parser.add_argument("--samples", type=int, default=None, help="最多评估的样本数")
+    return parser
+
+
+def main(argv=None):
+    global MAX_WORKERS, OUTPUT_JSON_FILE, SAMPLES_TO_EVALUATE
+
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not args.test_file.is_file():
+        parser.error(f"测试文件不存在: {args.test_file}")
+    if not args.prompt_dir.is_dir():
+        parser.error(f"提示词目录不存在: {args.prompt_dir}")
+    if args.max_workers < 1:
+        parser.error("--max-workers 必须大于 0")
+    if args.samples is not None and args.samples < 1:
+        parser.error("--samples 必须大于 0")
+
+    output_file = args.output or default_output_file()
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    MAX_WORKERS = args.max_workers
+    SAMPLES_TO_EVALUATE = args.samples
+    OUTPUT_JSON_FILE = str(output_file)
+    evaluate_hierarchical(str(args.test_file), str(args.prompt_dir))
+
+
+if __name__ == "__main__":
+    main()

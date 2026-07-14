@@ -1,7 +1,7 @@
+import argparse
 import json
-import sys
-import os
 from collections import Counter, defaultdict
+from pathlib import Path
 
 
 def normalize_label(s: str) -> str:
@@ -15,15 +15,18 @@ def load_results(path: str):
         return json.load(f)
 
 
-def main():
-    if len(sys.argv) < 2:
-        print("Usage: python -m src.analyze_eval_results <evaluation_results.json>")
-        sys.exit(1)
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="汇总重庆评估结果中的准确率与混淆项。")
+    parser.add_argument("result_file", type=Path, help="evaluation_results JSON 文件")
+    return parser
 
-    path = sys.argv[1]
-    if not os.path.exists(path):
-        print(f"File not found: {path}")
-        sys.exit(1)
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    path = args.result_file
+    if not path.is_file():
+        parser.error(f"评估结果文件不存在: {path}")
 
     data = load_results(path)
 
@@ -143,5 +146,5 @@ def main():
                 break
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

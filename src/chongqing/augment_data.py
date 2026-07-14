@@ -1,15 +1,18 @@
-import os
+import argparse
 import json
+import os
 from collections import defaultdict
+from pathlib import Path
 
 import pandas as pd
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DESC_MARKER = "现在，请对以下工单进行分类：\n"
 
 
 def sanitize_for_filename(text: str) -> str:
-    """清理文本，使其可以安全地用作文件名（与process_chongqin_data中逻辑保持一致）。"""
+    """清理文本，使其可以安全地用作文件名（与 process_data 中逻辑保持一致）。"""
     import re
 
     text = text or ""
@@ -314,12 +317,32 @@ def build_augmented_datasets(
     print("\n全部增强方式处理完成（含单独方式与全量增强）。")
 
 
-if __name__ == "__main__":
-    base_output_dir = os.path.join("data", "Chongqin-Work-Order")
-    excel_path = os.path.join(base_output_dir, "【数据增强】数据增强原型开发与AB验证排期.xlsx")
+def build_parser() -> argparse.ArgumentParser:
+    default_output_dir = PROJECT_ROOT / "data/Chongqin-Work-Order"
+    parser = argparse.ArgumentParser(description="将增强 Excel 应用到重庆分层训练集。")
+    parser.add_argument(
+        "--excel",
+        type=Path,
+        default=default_output_dir / "【数据增强】数据增强原型开发与AB验证排期.xlsx",
+        help="增强数据 Excel",
+    )
+    parser.add_argument("--output-dir", type=Path, default=default_output_dir, help="分层训练集目录")
+    parser.add_argument("--sheet-name", default="增强后训练数据", help="增强数据工作表名称")
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not args.excel.is_file():
+        parser.error(f"增强数据 Excel 不存在: {args.excel}")
 
     build_augmented_datasets(
-        excel_path=excel_path,
-        base_output_dir=base_output_dir,
-        sheet_name="增强后训练数据",
+        excel_path=str(args.excel),
+        base_output_dir=str(args.output_dir),
+        sheet_name=args.sheet_name,
     )
+
+
+if __name__ == "__main__":
+    main()

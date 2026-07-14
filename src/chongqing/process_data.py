@@ -16,6 +16,10 @@ from sklearn.model_selection import train_test_split
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env")
 
+DEFAULT_INPUT = PROJECT_ROOT / "data/Chongqin-Work-Order/12667-热点问题打标.xlsx"
+DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "data/Chongqin-Work-Order"
+DEFAULT_PROMPT_DIR = PROJECT_ROOT / "prompt/Chongqin-Work-Order"
+
 API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
 BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
 MODEL_NAME = os.environ.get("DEEPSEEK_MODEL_NAME", "deepseek-chat")
@@ -439,15 +443,21 @@ def merge_train_datasets(base_output_dir, levels_to_merge, output_filename):
     else:
         print("没有可合并的数据。")
 
-def process_data(input_path, base_output_dir, force_regenerate=False, prompt_levels_to_generate=None, dataset_levels_to_generate=None, merge_output=False):
+def process_data(
+    input_path,
+    base_output_dir,
+    force_regenerate=False,
+    prompt_levels_to_generate=None,
+    dataset_levels_to_generate=None,
+    merge_output=False,
+    base_prompt_dir=DEFAULT_PROMPT_DIR,
+):
     """
     处理XLSX数据，生成分层提示，划分数据集并按层级保存。
     :param prompt_levels_to_generate: 要生成提示词的层级列表，例如 [1, 2]。
     :param dataset_levels_to_generate: 要生成数据集的层级列表，例如 [1, 2]。
     :param merge_output: 是否将生成的训练集合并成一个文件。
     """
-    base_prompt_dir = 'prompt/Chongqin-Work-Order'
-
     print("--- 开始数据处理 ---")
     df = pd.read_excel(input_path)
     df.columns = ['description', 'level1', 'level2', 'level3']
@@ -499,25 +509,44 @@ def process_data(input_path, base_output_dir, force_regenerate=False, prompt_lev
     print(f"\n--- 数据处理完成 ---")
     print(f"分层数据集已保存在: {base_output_dir}")
 
-if __name__ == '__main__':
-    input_file = 'data/Chongqin-Work-Order/12667-热点问题打标.xlsx'
-    output_dir = 'data/Chongqin-Work-Order'
+def parse_levels(value: str) -> list[int]:
+    try:
+        levels = [int(part.strip()) for part in value.split(",") if part.strip()]
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("层级必须是整数。") from exc
+    if not levels or any(level not in (1, 2, 3) for level in levels):
+        raise argparse.ArgumentTypeError("层级必须是 1、2、3 的逗号分隔组合。")
+    return levels
 
-    # --- 配置 ---
-    # 设置为 True 将强制重新生成所有选定的提示词和数据集
-    force_regenerate_all = False
-    # 选择要生成提示词的层级，例如 [1, 2, 3] 或 [1]
-    prompt_levels = [1]
-    # 选择要生成数据集的层级，例如 [1, 2, 3] 或 [2, 3]
-    dataset_levels = [1]
-    # 设置为 True 将把所有选定层级的训练集合并成一个 `merged_train.json` 文件
-    merge_train_sets = False
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="生成重庆工单分层提示词与训练/测试数据。")
+    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT, help="输入 Excel 文件")
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR, help="数据集输出目录")
+    parser.add_argument("--prompt-dir", type=Path, default=DEFAULT_PROMPT_DIR, help="提示词目录")
+    parser.add_argument("--force-regenerate", action="store_true", help="强制重新生成提示词")
+    parser.add_argument("--prompt-levels", type=parse_levels, default=[1], help="提示词层级，如 1,2,3")
+    parser.add_argument("--dataset-levels", type=parse_levels, default=[1], help="数据集层级，如 1,2,3")
+    parser.add_argument("--merge-output", action="store_true", help="合并所选层级训练集")
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not args.input.is_file():
+        parser.error(f"输入文件不存在: {args.input}")
 
     process_data(
-        input_file,
-        output_dir,
-        force_regenerate=force_regenerate_all,
-        prompt_levels_to_generate=prompt_levels,
-        dataset_levels_to_generate=dataset_levels,
-        merge_output=merge_train_sets
+        str(args.input),
+        str(args.output_dir),
+        force_regenerate=args.force_regenerate,
+        prompt_levels_to_generate=args.prompt_levels,
+        dataset_levels_to_generate=args.dataset_levels,
+        merge_output=args.merge_output,
+        base_prompt_dir=str(args.prompt_dir),
     )
+
+
+if __name__ == "__main__":
+    main()
