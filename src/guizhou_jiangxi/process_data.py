@@ -1,15 +1,28 @@
-import os
+import argparse
 import json
+import os
 import re
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import List, Dict, Optional, Tuple
 
 import pandas as pd
 from openai import OpenAI
 from sklearn.model_selection import train_test_split
 from dotenv import load_dotenv
-load_dotenv()
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(PROJECT_ROOT / ".env")
+load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
+
+DEFAULT_INPUT = (
+    PROJECT_ROOT
+    / "data/jiangxi_guizhou/地市_处理/工单列表@贵州@202509（1110已检查）_六盘水分公司_质量校验.xlsx"
+)
+DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "data/jiangxi_guizhou/results/guizhou_processed_data"
+DEFAULT_PROMPT_DIR = PROJECT_ROOT / "prompt/jiangxi_guizhou"
 
 class LLMClient:
     """封装 LLM 客户端与调用逻辑。"""
@@ -475,9 +488,10 @@ def _default_llm_client() -> LLMClient:
     """从环境变量读取密钥与URL，避免硬编码。"""
     api_key = os.environ.get("DEEPSEEK_API_KEY", "")
     base_url = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
+    model = os.environ.get("DEEPSEEK_MODEL_NAME", "deepseek-chat")
     if not api_key:
-        print("警告：未设置 DEEPSEEK_API_KEY 环境变量，将无法在线生成类别描述。")
-    return LLMClient(api_key=api_key, base_url=base_url)
+        raise RuntimeError("未设置 DEEPSEEK_API_KEY，请在根目录 .env 中配置。")
+    return LLMClient(api_key=api_key, base_url=base_url, model=model)
 
 def process_data(
     input_path: str,
@@ -488,9 +502,10 @@ def process_data(
     merge_output: bool = False,
     drop_incomplete: bool = False,
     merge_eval: bool = False,
+    prompt_dir=DEFAULT_PROMPT_DIR,
 ) -> None:
     llm = _default_llm_client()
-    prompt_cfg = PromptConfig(base_prompt_dir='/work/project/Frontline-Service-Assistant/prompt/jiangxi_guizhou', force_regenerate=force_regenerate)
+    prompt_cfg = PromptConfig(base_prompt_dir=str(prompt_dir), force_regenerate=force_regenerate)
     split_cfg = SplitConfig(test_size=0.1, random_state=42)
     processor = DataProcessor(llm=llm, prompt_config=prompt_cfg, split_config=split_cfg)
     processor.process(
@@ -503,23 +518,48 @@ def process_data(
         merge_eval=merge_eval,
     )
 
-if __name__ == '__main__':
-    input_file = '/work/project/Frontline-Service-Assistant/data/jiangxi_guizhou/地市_处理/工单列表@贵州@202509（1110已检查）_六盘水分公司_质量校验.xlsx'
-    output_dir = '/work/project/Frontline-Service-Assistant/data/jiangxi_guizhou/results/guizhou_processed_data'
+def parse_levels(value: str) -> list[int]:
+    try:
+        levels = [int(part.strip()) for part in value.split(",") if part.strip()]
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("层级必须是整数。") from exc
+    if not levels or any(level not in (1, 2, 3) for level in levels):
+        raise argparse.ArgumentTypeError("层级必须是 1、2、3 的逗号分隔组合。")
+    return levels
 
-    # --- 配置 ---
-    force_regenerate_all = False
-    prompt_levels = [1,2,3]
-    dataset_levels = [1,2,3]
-    merge_train_sets = True
-    merge_eval_sets = True
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="生成贵州/江西工单分层提示词与训练/测试数据。")
+    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT, help="输入 Excel 文件")
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR, help="数据集输出目录")
+    parser.add_argument("--prompt-dir", type=Path, default=DEFAULT_PROMPT_DIR, help="提示词目录")
+    parser.add_argument("--force-regenerate", action="store_true", help="强制重新生成提示词")
+    parser.add_argument("--prompt-levels", type=parse_levels, default=[1, 2, 3], help="提示词层级，如 1,2,3")
+    parser.add_argument("--dataset-levels", type=parse_levels, default=[1, 2, 3], help="数据集层级，如 1,2,3")
+    parser.add_argument("--merge-output", action="store_true", help="合并训练集")
+    parser.add_argument("--merge-eval", action="store_true", help="合并评估集")
+    parser.add_argument("--drop-incomplete", action="store_true", help="丢弃层级标签不完整的数据")
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not args.input.is_file():
+        parser.error(f"输入文件不存在: {args.input}")
+
     process_data(
-        input_file,
-        output_dir,
-        force_regenerate=force_regenerate_all,
-        prompt_levels_to_generate=prompt_levels,
-        dataset_levels_to_generate=dataset_levels,
-        merge_output=merge_train_sets,
-        drop_incomplete=True,  # 丢弃缺失所需层级的样本
-        merge_eval=merge_eval_sets,       # 生成合并评估集（已拼接完整提示）
+        str(args.input),
+        str(args.output_dir),
+        force_regenerate=args.force_regenerate,
+        prompt_levels_to_generate=args.prompt_levels,
+        dataset_levels_to_generate=args.dataset_levels,
+        merge_output=args.merge_output,
+        drop_incomplete=args.drop_incomplete,
+        merge_eval=args.merge_eval,
+        prompt_dir=str(args.prompt_dir),
     )
+
+
+if __name__ == "__main__":
+    main()
