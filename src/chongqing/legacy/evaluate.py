@@ -5,7 +5,8 @@ import concurrent.futures
 from tqdm import tqdm
 
 api_key = os.environ.get("QWEN_API_KEY", "")
-base_url="https://dashscope.aliyuncs.com/compatible-mode/v1"
+base_url = os.environ.get("QWEN_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
+model_name = os.environ.get("QWEN_MODEL_NAME", "qwen2.5-7b-instruct")
 client = OpenAI(api_key=api_key,
                 base_url=base_url)
 
@@ -22,7 +23,7 @@ def process_item(item):
 
     try:
         response = client.chat.completions.create(
-            model="qwen2.5-7b-instruct",  # 您可以根据需要更改模型
+            model=model_name,
             messages=[
                 {"role": "user", "content": input_prompt}
             ],

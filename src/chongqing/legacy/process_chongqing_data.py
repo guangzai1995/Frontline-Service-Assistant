@@ -9,7 +9,8 @@ from tqdm import tqdm
 
 # --- 模型客户端初始化 ---
 api_key = os.environ.get("QWEN_API_KEY", "")
-base_url="https://dashscope.aliyuncs.com/compatible-mode/v1"
+base_url = os.environ.get("QWEN_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
+model_name = os.environ.get("QWEN_MODEL_NAME", "qwen3-235b-a22b")
 client = OpenAI(api_key=api_key, base_url=base_url)
 
 def sanitize_for_filename(text):
@@ -31,7 +32,7 @@ def generate_category_description(category_name, samples):
 
     try:
         response = client.chat.completions.create(
-            model="qwen3-235b-a22b",  # 使用一个较快的模型来生成描述
+            model=model_name,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
             extra_body={"enable_thinking": False},
@@ -181,7 +182,7 @@ def generate_l1_thinking_output(row, prompt_template):
 
     try:
         response = client.chat.completions.create(
-            model="qwen3-235b-a22b",
+            model=model_name,
             messages=[{"role": "user", "content": generation_prompt}],
             temperature=0.1,
             extra_body={"enable_thinking": False},

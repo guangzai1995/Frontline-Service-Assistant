@@ -81,6 +81,17 @@ class RepositoryHygieneTests(unittest.TestCase):
         ):
             self.assertIn(pattern, content)
 
+    def test_legacy_qwen_scripts_use_documented_environment_variables(self):
+        scripts = (
+            "src/chongqing/legacy/evaluate.py",
+            "src/chongqing/legacy/process_chongqing_data.py",
+            "src/chongqing/legacy/process_data.py",
+        )
+        for relative_path in scripts:
+            content = (ROOT / relative_path).read_text(encoding="utf-8")
+            for variable in ("QWEN_API_KEY", "QWEN_BASE_URL", "QWEN_MODEL_NAME"):
+                self.assertIn(variable, content, f"{relative_path}: {variable}")
+
 
 if __name__ == "__main__":
     unittest.main()
